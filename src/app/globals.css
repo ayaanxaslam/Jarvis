@@ -1,0 +1,241 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-orbitron);
+
+  --color-jarvis-bg: #020409;
+  --color-jarvis-cyan: #22d3ee;
+  --color-jarvis-blue: #0ea5ff;
+}
+
+:root {
+  color-scheme: dark;
+  --background: #020409;
+  --foreground: #e2f3ff;
+}
+
+html,
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+body {
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  /* Layered atmosphere: deep blue glows + faint HUD grid */
+  background-image:
+    radial-gradient(
+      ellipse 80% 60% at 50% 35%,
+      rgba(14, 165, 255, 0.1),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 60% 50% at 100% 100%,
+      rgba(34, 211, 238, 0.05),
+      transparent 70%
+    ),
+    linear-gradient(rgba(34, 211, 238, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.035) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    100% 100%,
+    48px 48px,
+    48px 48px;
+  background-attachment: fixed;
+}
+
+@layer components {
+  .glass {
+    position: relative;
+    border-radius: 1rem;
+    border: 1px solid rgba(103, 232, 249, 0.12);
+    background:
+      linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.045),
+        rgba(255, 255, 255, 0.015)
+      ),
+      rgba(6, 14, 26, 0.55);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      0 20px 50px -20px rgba(0, 0, 0, 0.8),
+      0 0 0 1px rgba(0, 0, 0, 0.3);
+  }
+
+  /* HUD corner brackets */
+  .hud-corners::before,
+  .hud-corners::after {
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+    border-color: rgba(34, 211, 238, 0.55);
+  }
+  .hud-corners::before {
+    top: -1px;
+    left: -1px;
+    border-top: 1px solid;
+    border-left: 1px solid;
+    border-top-left-radius: 1rem;
+  }
+  .hud-corners::after {
+    bottom: -1px;
+    right: -1px;
+    border-bottom: 1px solid;
+    border-right: 1px solid;
+    border-bottom-right-radius: 1rem;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(103, 232, 249, 0.18);
+    background: rgba(34, 211, 238, 0.06);
+    padding: 0.5rem 0.9rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: rgb(207, 250, 254);
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease,
+      box-shadow 160ms ease,
+      opacity 160ms ease;
+  }
+  .btn:hover:not(:disabled) {
+    background: rgba(34, 211, 238, 0.14);
+    border-color: rgba(103, 232, 249, 0.4);
+    box-shadow: 0 0 20px -6px rgba(34, 211, 238, 0.6);
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+  .btn:focus-visible,
+  .field:focus-visible {
+    outline: 2px solid rgba(34, 211, 238, 0.8);
+    outline-offset: 2px;
+  }
+  .btn-primary {
+    background: linear-gradient(
+      180deg,
+      rgba(34, 211, 238, 0.28),
+      rgba(14, 165, 255, 0.18)
+    );
+    border-color: rgba(103, 232, 249, 0.45);
+    color: white;
+  }
+  .btn-danger {
+    border-color: rgba(248, 113, 113, 0.35);
+    background: rgba(248, 113, 113, 0.08);
+    color: rgb(254, 202, 202);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: rgba(248, 113, 113, 0.16);
+    border-color: rgba(248, 113, 113, 0.6);
+    box-shadow: 0 0 20px -6px rgba(248, 113, 113, 0.6);
+  }
+
+  .field {
+    width: 100%;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(103, 232, 249, 0.15);
+    background: rgba(2, 6, 14, 0.6);
+    padding: 0.55rem 0.8rem;
+    font-size: 0.875rem;
+    color: rgb(224, 242, 254);
+  }
+  .field::placeholder {
+    color: rgba(148, 163, 184, 0.6);
+  }
+  .field:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+/* Thin futuristic scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(34, 211, 238, 0.25) transparent;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-fade-up {
+  animation: fade-up 500ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes blink-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+.animate-blink {
+  animation: blink-dot 1.6s ease-in-out infinite;
+}
+
+dialog::backdrop {
+  background: rgba(0, 3, 8, 0.7);
+  backdrop-filter: blur(4px);
+}
+
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+/* Respect the OS setting unless the user chose "full motion" in Settings. */
+@media (prefers-reduced-motion: reduce) {
+  body:not(:has([data-motion="full"])) *,
+  body:not(:has([data-motion="full"])) *::before,
+  body:not(:has([data-motion="full"])) *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* Dashboard layout: voice-first on mobile, three columns on wide screens. */
+.dash-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "voice" "chat" "tasks" "side";
+}
+@media (min-width: 1024px) {
+  .dash-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      "voice voice"
+      "side chat"
+      "side tasks";
+  }
+}
+@media (min-width: 1280px) {
+  .dash-grid {
+    grid-template-columns: 300px minmax(0, 1fr) 380px;
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "side voice chat"
+      "side tasks chat";
+  }
+}
