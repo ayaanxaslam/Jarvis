@@ -10,15 +10,15 @@ import {
   type RealtimeVoice,
   type Settings,
 } from "@/lib/stores/settings";
-import { tasksStore } from "@/lib/stores/tasks";
+import { clearLegacyTasks } from "@/lib/stores/tasks";
 
 interface SettingsDialogProps {
   open: boolean;
   onClose: () => void;
   settings: Settings;
   onChange: (patch: Partial<Settings>) => void;
-  unlocked: boolean;
-  onLock: () => void;
+  email: string | null;
+  onSignOut: () => void | Promise<void>;
 }
 
 function Segmented<T extends string>({
@@ -83,8 +83,8 @@ export function SettingsDialog({
   onClose,
   settings,
   onChange,
-  unlocked,
-  onLock,
+  email,
+  onSignOut,
 }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -97,10 +97,10 @@ export function SettingsDialog({
 
   const clearLocalData = () => {
     const ok = window.confirm(
-      "Delete all tasks and settings stored in this browser? This cannot be undone.",
+      "Reset settings stored in this browser? Your tasks, memories and conversations are in your account and are not affected.",
     );
     if (!ok) return;
-    tasksStore.set([]);
+    clearLegacyTasks();
     settingsStore.set(DEFAULT_SETTINGS);
   };
 
@@ -176,30 +176,25 @@ export function SettingsDialog({
           </select>
         </SettingRow>
 
-        {unlocked && (
-          <SettingRow
-            title="Lock JARVIS"
-            hint="Signs this browser out. Voice needs the passphrase again."
+        <SettingRow title="Account" hint={email ? `Signed in as ${email}` : "Signed in"}>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              void onSignOut();
+            }}
+            className="btn"
           >
-            <button
-              type="button"
-              onClick={() => {
-                onLock();
-                onClose();
-              }}
-              className="btn"
-            >
-              Lock now
-            </button>
-          </SettingRow>
-        )}
+            Sign out
+          </button>
+        </SettingRow>
 
         <SettingRow
-          title="Local data"
-          hint="Tasks and settings are stored only in this browser."
+          title="Browser settings"
+          hint="Clock, motion and voice choices are stored only in this browser."
         >
           <button type="button" onClick={clearLocalData} className="btn btn-danger">
-            Clear local data
+            Reset
           </button>
         </SettingRow>
       </div>

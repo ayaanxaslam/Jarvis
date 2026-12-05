@@ -4,12 +4,11 @@ import { useEffect, useState } from "react";
 import { Activity } from "lucide-react";
 import { GlassPanel } from "@/components/ui/GlassPanel";
 import { CAPABILITIES } from "@/lib/config/roadmap";
-import type { OwnerStatus } from "@/hooks/useOwnerSession";
 import { STATE_LABEL, type AssistantState } from "./types";
 
 interface Health {
   ok: boolean;
-  config: { openai: boolean; ownerLock: boolean; supabase: boolean };
+  config: { openai: boolean; ownerEmail: boolean; supabase: boolean };
 }
 
 type HealthState =
@@ -51,10 +50,10 @@ function Row({
 
 export function StatusPanel({
   state,
-  owner,
+  email,
 }: {
   state: AssistantState;
-  owner: OwnerStatus;
+  email: string | null;
 }) {
   const [health, setHealth] = useState<HealthState>({ kind: "loading" });
 
@@ -104,24 +103,10 @@ export function StatusPanel({
           value={cfg ? (cfg.openai ? "Configured" : "Not set") : "—"}
           tone={cfg ? (cfg.openai ? "good" : "warn") : "muted"}
         />
+        <Row label="Signed in" value={email ?? "Yes"} tone="good" />
         <Row
-          label="Owner lock"
-          value={
-            owner === "unlocked"
-              ? "Unlocked"
-              : owner === "locked"
-                ? "Locked"
-                : owner === "unconfigured"
-                  ? "Not set"
-                  : "—"
-          }
-          tone={
-            owner === "unlocked" ? "good" : owner === "locked" ? "muted" : owner === "unconfigured" ? "warn" : "muted"
-          }
-        />
-        <Row
-          label="Supabase"
-          value={cfg ? (cfg.supabase ? "Configured" : "Not set") : "—"}
+          label="Database"
+          value={cfg ? (cfg.supabase ? "Connected" : "Not set") : "—"}
           tone={cfg ? (cfg.supabase ? "good" : "warn") : "muted"}
         />
       </ul>

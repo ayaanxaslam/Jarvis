@@ -18,6 +18,8 @@ export interface RealtimeServerEvent {
 export interface ConnectOptions {
   micTrack: MediaStreamTrack;
   voice: string;
+  /** The saved conversation this session belongs to (excluded from "recent context"). */
+  conversationId?: string | null;
   audioEl: HTMLAudioElement;
   /** Exact words JARVIS says as soon as the connection opens. */
   greeting?: string;
@@ -28,11 +30,11 @@ export interface ConnectOptions {
 
 const CONNECT_TIMEOUT_MS = 15_000;
 
-async function fetchClientSecret(voice: string): Promise<string> {
+async function fetchClientSecret(voice: string, conversationId?: string | null): Promise<string> {
   const res = await fetch("/api/realtime/session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ voice }),
+    body: JSON.stringify({ voice, conversationId }),
   });
   const data = (await res.json().catch(() => ({}))) as {
     value?: string;
@@ -54,7 +56,7 @@ export class RealtimeConnection {
   ) {}
 
   static async connect(opts: ConnectOptions): Promise<RealtimeConnection> {
-    const secret = await fetchClientSecret(opts.voice);
+    const secret = await fetchClientSecret(opts.voice, opts.conversationId);
 
     const pc = new RTCPeerConnection();
     pc.ontrack = (e) => {
@@ -129,6 +131,15 @@ export class RealtimeConnection {
 
   send(event: Record<string, unknown>): void {
     if (this.dc.readyState === "open") this.dc.send(JSON.stringify(event));
+  }
+
+  /** Return a tool's result to the model and let it continue speaking. */
+  sendToolResult(callId: string, output: unknown): void {
+    this.send({
+      type: "conversation.item.create",
+      item: { type: "function_call_output", call_id: callId, output: JSON.stringify(output) },
+    });
+    this.send({ type: "response.create" });
   }
 
   /** Stop JARVIS mid-sentence. */

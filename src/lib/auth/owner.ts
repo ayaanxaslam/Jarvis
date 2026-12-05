@@ -1,101 +1,86 @@
 import "server-only";
 
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
+import {
+  createSupabaseServerClient,
+  getSupabaseConfig,
+  type SupabaseServerClient,
+} from "@/lib/supabase/server";
+import { isSameOrigin } from "@/lib/security/origin";
 
 /**
- * Single-owner lock.
+ * Single-owner access control.
  *
- * JARVIS has one user. Until Supabase login lands (Stage 4), the owner unlocks
- * the app with a passphrase stored in the JARVIS_PASSWORD env var. A signed,
- * HTTP-only cookie then proves "this browser belongs to the owner".
- *
- * The signing key is derived from the passphrase, so changing the passphrase
- * instantly signs out every browser.
+ * Layer 1: Supabase Auth — sign-ups are disabled in the Supabase dashboard,
+ *          so only accounts the owner created can sign in.
+ * Layer 2: JARVIS_OWNER_EMAIL — even a valid Supabase account is refused
+ *          unless its email matches. Protects OpenAI credit if sign-ups are
+ *          ever switched back on.
+ * Layer 3: Row Level Security — every query runs as the user, so data is
+ *          scoped to their own rows inside the database.
  */
 
-export const OWNER_COOKIE = "jarvis_owner";
-const SESSION_DAYS = 30;
-export const MIN_PASSWORD_LENGTH = 12;
-
-function getPassword(): string | null {
-  const pw = process.env.JARVIS_PASSWORD;
-  return pw && pw.length >= MIN_PASSWORD_LENGTH ? pw : null;
+export function getOwnerEmail(): string | null {
+  const email = process.env.JARVIS_OWNER_EMAIL?.trim().toLowerCase();
+  return email ? email : null;
 }
 
-export function isOwnerLockConfigured(): boolean {
-  return getPassword() !== null;
+export function isOwnerEmail(email: string | null | undefined): boolean {
+  const owner = getOwnerEmail();
+  return !!owner && !!email && email.trim().toLowerCase() === owner;
 }
 
-function signingKey(password: string): Buffer {
-  return createHash("sha256").update(`jarvis-session-v1:${password}`).digest();
-}
-
-function sign(password: string, payload: string): string {
-  return createHmac("sha256", signingKey(password))
-    .update(payload)
-    .digest("base64url");
-}
-
-function safeEqual(a: string, b: string): boolean {
-  // Hash first so lengths always match and timing reveals nothing.
-  const ha = createHash("sha256").update(a).digest();
-  const hb = createHash("sha256").update(b).digest();
-  return timingSafeEqual(ha, hb);
-}
-
-export function checkPassword(candidate: string): boolean {
-  const pw = getPassword();
-  if (!pw) return false;
-  return safeEqual(candidate, pw);
-}
-
-export function createOwnerToken(): { value: string; maxAge: number } {
-  const pw = getPassword();
-  if (!pw) throw new Error("Owner lock is not configured");
-  const maxAge = SESSION_DAYS * 24 * 60 * 60;
-  const exp = Math.floor(Date.now() / 1000) + maxAge;
-  const payload = `owner.${exp}`;
-  return { value: `${exp}.${sign(pw, payload)}`, maxAge };
-}
-
-function verifyOwnerToken(token: string | undefined): boolean {
-  const pw = getPassword();
-  if (!pw || !token) return false;
-  const dot = token.indexOf(".");
-  if (dot <= 0) return false;
-  const expStr = token.slice(0, dot);
-  const sig = token.slice(dot + 1);
-  const exp = Number(expStr);
-  if (!Number.isInteger(exp) || exp < Date.now() / 1000) return false;
-  return safeEqual(sig, sign(pw, `owner.${exp}`));
-}
-
-/** True when the current request carries a valid owner cookie. */
-export async function isOwner(): Promise<boolean> {
-  const store = await cookies();
-  return verifyOwnerToken(store.get(OWNER_COOKIE)?.value);
-}
-
-export const ownerCookieOptions = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: "strict" as const,
-  path: "/",
+export type OwnerContext = {
+  supabase: SupabaseServerClient;
+  userId: string;
+  email: string;
 };
 
+type Result = { ok: true; ctx: OwnerContext } | { ok: false; response: NextResponse };
+
+const fail = (status: number, error: string): Result => ({
+  ok: false,
+  response: NextResponse.json({ error }, { status }),
+});
+
 /**
- * Rejects cross-site requests to state-changing routes. Browsers always send
- * Origin on POST; it must match the host serving the app.
+ * Use at the top of every protected route handler.
+ * `mutating: true` also enforces a same-origin request (CSRF protection).
  */
-export function isSameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-  const host =
-    request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+export async function requireOwner(
+  request: Request,
+  { mutating = false }: { mutating?: boolean } = {},
+): Promise<Result> {
+  if (mutating && !isSameOrigin(request)) return fail(403, "Forbidden");
+  if (!getSupabaseConfig()) return fail(503, "Supabase is not configured on the server.");
+  if (!getOwnerEmail()) return fail(503, "JARVIS_OWNER_EMAIL is not set on the server.");
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (error || !claims?.sub) return fail(401, "Please sign in.");
+
+  const email = typeof claims.email === "string" ? claims.email : "";
+  if (!isOwnerEmail(email)) return fail(403, "This account is not the owner of this JARVIS.");
+
+  return { ok: true, ctx: { supabase, userId: claims.sub, email } };
+}
+
+export const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Parses a JSON body, returning {} if it is missing or invalid. */
+export async function readJson(request: Request): Promise<Record<string, unknown>> {
   try {
-    return new URL(origin).host === host;
+    const body = await request.json();
+    return body && typeof body === "object" ? (body as Record<string, unknown>) : {};
   } catch {
-    return false;
+    return {};
   }
+}
+
+/** Generic database error response that never leaks internals. */
+export function dbError(context: string, err: unknown): NextResponse {
+  console.error(`[db] ${context}`, err);
+  return NextResponse.json({ error: "Database error." }, { status: 500 });
 }

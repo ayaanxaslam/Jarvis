@@ -1,11 +1,17 @@
 import { NextResponse } from "next/server";
-import { OWNER_COOKIE, isSameOrigin, ownerCookieOptions } from "@/lib/auth/owner";
+import { createSupabaseServerClient, getSupabaseConfig } from "@/lib/supabase/server";
+import { isSameOrigin } from "@/lib/security/origin";
 
 export async function POST(request: Request) {
   if (!isSameOrigin(request)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  const res = NextResponse.json({ authenticated: false });
-  res.cookies.set(OWNER_COOKIE, "", { ...ownerCookieOptions, maxAge: 0 });
-  return res;
+  if (getSupabaseConfig()) {
+    const supabase = await createSupabaseServerClient();
+    await supabase.auth.signOut();
+  }
+  return NextResponse.json(
+    { authenticated: false },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }

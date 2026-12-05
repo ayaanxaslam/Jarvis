@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { isOwnerLockConfigured } from "@/lib/auth/owner";
+import { getOwnerEmail } from "@/lib/auth/owner";
 
 /**
  * Readiness check used by the dashboard's status panel.
@@ -16,7 +16,7 @@ export async function GET() {
       ok: true,
       config: {
         openai: has("OPENAI_API_KEY"),
-        ownerLock: isOwnerLockConfigured(),
+        ownerEmail: getOwnerEmail() !== null,
         supabase:
           has("SUPABASE_URL") && has("SUPABASE_ANON_KEY"),
       },

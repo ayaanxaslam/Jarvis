@@ -8,6 +8,7 @@ import {
   type RealtimeServerEvent,
 } from "@/lib/realtime/client";
 import { WAKE_GREETING, type RealtimeVoice } from "@/lib/realtime/voices";
+import { api } from "@/lib/api/client";
 
 /**
  * off        – microphone off
@@ -49,6 +50,10 @@ function describeStartError(err: unknown): string {
 export function useVoiceAssistant(opts: {
   voice: RealtimeVoice;
   canConverse: boolean;
+  /** JARVIS proposed a memory (now pending approval). */
+  onMemoryProposed?: () => void;
+  /** A saved conversation was created or got new messages. */
+  onConversationSaved?: () => void;
 }) {
   const [phase, setPhaseState] = useState<VoicePhase>("off");
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +62,8 @@ export function useVoiceAssistant(opts: {
   const [assistantSpeaking, setAssistantSpeaking] = useState(false);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [messages, setMessages] = useState<VoiceMessage[]>([]);
+  /** Non-fatal problems, e.g. the transcript couldn't be saved. */
+  const [notice, setNotice] = useState<string | null>(null);
 
   const phaseRef = useRef<VoicePhase>("off");
   const streamRef = useRef<MediaStream | null>(null);
@@ -72,6 +79,8 @@ export function useVoiceAssistant(opts: {
   const itemOrderRef = useRef(new Map<string, number>());
   const orderCounterRef = useRef(0);
   const optsRef = useRef(opts);
+  const conversationIdRef = useRef<string | null>(null);
+  const savedCountRef = useRef(0);
   const wakeRef = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
@@ -105,6 +114,11 @@ export function useVoiceAssistant(opts: {
     setUserSpeaking(false);
     setAssistantSpeaking(false);
     detectorRef.current?.reset();
+    if (conversationIdRef.current && savedCountRef.current > 0) {
+      optsRef.current.onConversationSaved?.();
+    }
+    conversationIdRef.current = null;
+    savedCountRef.current = 0;
     if (phaseRef.current === "connecting" || phaseRef.current === "conversing") {
       setPhase(streamRef.current ? "sleeping" : "off");
     }
@@ -132,14 +146,55 @@ export function useVoiceAssistant(opts: {
       if (typeof content !== "string" || !content.trim()) return;
       const order = orderFor(itemId);
       const id = `${role}-${typeof itemId === "string" ? itemId : order}`;
+      const text = content.trim();
       setMessages((prev) =>
-        [...prev.filter((m) => m.id !== id), { id, role, content: content.trim(), order }].sort(
+        [...prev.filter((m) => m.id !== id), { id, role, content: text, order }].sort(
           (a, b) => a.order - b.order,
         ),
       );
+      // Persist to Supabase (append-only transcript).
+      const convId = conversationIdRef.current;
+      if (convId) {
+        api(`/api/conversations/${convId}/messages`, {
+          method: "POST",
+          body: { role, content: text, position: order },
+        })
+          .then(() => {
+            savedCountRef.current += 1;
+          })
+          .catch(() => setNotice("Part of this conversation couldn't be saved."));
+      }
     },
     [],
   );
+
+  const handleToolCall = useCallback(async (callId: string, name: string, rawArgs: string) => {
+    const conn = connRef.current;
+    if (!conn) return;
+    if (name !== "propose_memory") {
+      conn.sendToolResult(callId, { error: `Unknown tool: ${name}` });
+      return;
+    }
+    let content = "";
+    try {
+      const args = JSON.parse(rawArgs) as { content?: unknown };
+      if (typeof args.content === "string") content = args.content;
+    } catch {
+      // fall through with empty content
+    }
+    try {
+      await api("/api/memories/propose", { method: "POST", body: { content } });
+      optsRef.current.onMemoryProposed?.();
+      conn.sendToolResult(callId, {
+        status: "pending_approval",
+        note: "Saved for the user to approve on the dashboard. It is not remembered until approved.",
+      });
+    } catch (err) {
+      conn.sendToolResult(callId, {
+        error: err instanceof Error ? err.message : "Could not save the memory.",
+      });
+    }
+  }, []);
 
   const handleEvent = useCallback(
     (e: RealtimeServerEvent) => {
@@ -173,6 +228,11 @@ export function useVoiceAssistant(opts: {
         case "response.output_audio_transcript.done":
           addMessage("assistant", e.transcript, e.item_id);
           break;
+        case "response.function_call_arguments.done":
+          if (typeof e.call_id === "string" && typeof e.name === "string") {
+            void handleToolCall(e.call_id, e.name, typeof e.arguments === "string" ? e.arguments : "{}");
+          }
+          break;
         case "error": {
           const err = e.error as { message?: string; code?: string } | undefined;
           // Cancelling when nothing is playing is harmless; don't surface it.
@@ -182,7 +242,7 @@ export function useVoiceAssistant(opts: {
         }
       }
     },
-    [addMessage, armIdleTimer, pauseIdleTimer],
+    [addMessage, armIdleTimer, handleToolCall, pauseIdleTimer],
   );
 
   // ── Wake: open the OpenAI conversation ────────────────────────────
@@ -197,11 +257,30 @@ export function useVoiceAssistant(opts: {
     if (!track || !audioEl) return;
 
     setError(null);
+    setNotice(null);
     setPhase("connecting");
     try {
+      // Save this conversation. If saving fails, still talk — just warn.
+      try {
+        const { conversation } = await api<{ conversation: { id: string } }>(
+          "/api/conversations",
+          { method: "POST", body: { source: "voice" } },
+        );
+        conversationIdRef.current = conversation.id;
+        savedCountRef.current = 0;
+        itemOrderRef.current = new Map();
+        orderCounterRef.current = 0;
+        setMessages([]);
+      } catch {
+        conversationIdRef.current = null;
+        setNotice("This conversation won't be saved (database unavailable).");
+      }
+      if (currentPhase() !== "connecting") return;
+
       const conn = await RealtimeConnection.connect({
         micTrack: track,
         voice: optsRef.current.voice,
+        conversationId: conversationIdRef.current,
         audioEl,
         greeting: WAKE_GREETING,
         onEvent: handleEvent,
@@ -362,6 +441,7 @@ export function useVoiceAssistant(opts: {
   return {
     phase,
     error,
+    notice,
     muted,
     userSpeaking,
     assistantSpeaking,

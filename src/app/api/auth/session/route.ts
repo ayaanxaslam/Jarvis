@@ -1,10 +1,20 @@
-import { isOwner, isOwnerLockConfigured } from "@/lib/auth/owner";
+import { getOwnerEmail, isOwnerEmail } from "@/lib/auth/owner";
+import { createSupabaseServerClient, getSupabaseConfig } from "@/lib/supabase/server";
 
 export async function GET() {
-  // isOwner() reads cookies, which makes this route dynamic.
-  const authenticated = await isOwner();
+  const headers = { "Cache-Control": "private, no-store" };
+  const configured = !!getSupabaseConfig() && !!getOwnerEmail();
+  if (!configured) {
+    return Response.json({ configured: false, authenticated: false }, { headers });
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase.auth.getClaims();
+  const email = typeof data?.claims?.email === "string" ? data.claims.email : null;
+  const authenticated = !!data?.claims?.sub && isOwnerEmail(email);
+
   return Response.json(
-    { authenticated, configured: isOwnerLockConfigured() },
-    { headers: { "Cache-Control": "no-store" } },
+    { configured: true, authenticated, email: authenticated ? email : null },
+    { headers },
   );
 }

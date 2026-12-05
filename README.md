@@ -5,12 +5,26 @@ stages with Next.js, TypeScript, Tailwind CSS, OpenAI and Supabase.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design.
 
+## Sign-in (Stage 4)
+
+JARVIS has one owner account, stored in Supabase Auth.
+
+1. In Supabase → **Authentication → Sign In / Providers**, turn **off**
+   "Allow new users to sign up".
+2. **Authentication → Users → Add user → Create new user**: your email and a
+   strong password, with **Auto Confirm User** ticked.
+3. Set `SUPABASE_URL`, `SUPABASE_ANON_KEY` (the publishable key) and
+   `JARVIS_OWNER_EMAIL` (the same email) in `.env.local` and in Vercel.
+4. Open the app and sign in. Any other account is refused, even with a
+   correct password.
+
+The database schema and Row Level Security policies are in
+`supabase/migrations/`.
+
 ## Voice: "Hey Jarvis"
 
-1. Set `OPENAI_API_KEY` and `JARVIS_PASSWORD` (12+ characters) in `.env.local`
-   and in Vercel.
-2. Open the app, unlock with your passphrase, press **Activate JARVIS** and
-   allow the microphone.
+1. Set `OPENAI_API_KEY` in `.env.local` and in Vercel.
+2. Sign in, press **Activate JARVIS** and allow the microphone.
 3. Say "Hey Jarvis" — JARVIS replies "Hi, sir." and the conversation begins.
    Interrupt by talking over it; **Mute**, **End chat** and **Stop** are on
    the voice panel.
@@ -26,15 +40,17 @@ Also built:
   quick actions, settings — responsive down to phone width.
 - **Voice visualiser** driven by your mic (and JARVIS's voice during a
   conversation).
-- **Tasks**: add / complete / delete, saved in this browser's `localStorage`
-  only (moves to Supabase in Stage 4–5).
+- **Tasks**: add / complete / delete, synced to your account (Stage 4).
+  Tasks saved in the browser before Stage 4 can be imported once.
 - **Settings**: clock format, reduced motion, preferred voice — saved locally.
 - **`GET /api/health`**: reports *whether* server keys are configured (never
   their values).
 
+Stage 4 added: Supabase email sign-in, saved voice conversations (History
+tab), user-approved memory (JARVIS proposes, you keep or reject), and task sync.
+
 Not built yet, and shown as disabled with a stage badge in the UI: AI text
-chat (Stage 2), voice conversation (Stage 3), memory/sync (Stage 4), calendar,
-web search and files (Stage 5).
+chat (Stage 2), calendar, web search and files (Stage 5).
 
 ## Requirements
 

@@ -17,7 +17,7 @@ is implemented yet.
  Voice (WebRTC) ─── POST ──────────────────────────▶ /api/realtime/session (Stage 3) ────────▶ OpenAI: mint ephemeral key
        └──────────── WebRTC audio, ephemeral key only ──────────────────────────────────────▶ OpenAI Realtime API
        └──── tool call events ─▶ POST /api/tools/execute (Stage 5, server validates + confirms)
- Supabase Auth (browser client, anon key) ◀────────── session cookies ────────▶ Supabase (RLS)     (Stage 4)
+ Browser ── /api/auth/*, /api/tasks, /api/memories, /api/conversations ── HTTP-only cookies ──▶ Supabase Auth + Postgres (RLS)  (Stage 4)
 ```
 
 Key principles
@@ -58,30 +58,33 @@ Jarvis/
 │  │  ├─ layout.tsx               fonts, metadata, <body>
 │  │  ├─ page.tsx                 renders the dashboard              ✅ Stage 1
 │  │  ├─ globals.css              theme tokens, glass utilities      ✅ Stage 1
-│  │  ├─ login/                   Supabase auth pages                ⏳ Stage 4
 │  │  └─ api/
 │  │     ├─ health/route.ts       config + readiness check            ✅ Stage 1
 │  │     ├─ chat/route.ts         streaming text chat + tools         ⏳ Stage 2
-│  │     ├─ realtime/session/     ephemeral key for WebRTC voice      ⏳ Stage 3
-│  │     ├─ memory/               list / approve / forget memories    ⏳ Stage 4
+│  │     ├─ realtime/session/     ephemeral key for WebRTC voice      ✅ Stage 3
+│  │     ├─ auth/                 login / logout / session            ✅ Stage 4
+│  │     ├─ tasks/                task CRUD                           ✅ Stage 4
+│  │     ├─ memories/             list / add / propose / approve / forget ✅ Stage 4
+│  │     ├─ conversations/        saved voice conversations           ✅ Stage 4
 │  │     └─ tools/                execute + confirm pending actions   ⏳ Stage 5
 │  ├─ components/
 │  │  ├─ ui/                      GlassPanel, StageBadge, primitives  ✅ Stage 1
 │  │  └─ dashboard/               Visualizer, panels, settings        ✅ Stage 1
-│  ├─ hooks/                      useClock, useMicrophone, …         ✅ Stage 1
+│  ├─ hooks/                      useAuth, useTasks, useMemories, useVoiceAssistant, … ✅
 │  ├─ lib/
 │  │  ├─ config/                  roadmap/capability flags            ✅ Stage 1
 │  │  ├─ stores/                  browser-local stores                ✅ Stage 1
 │  │  ├─ env.server.ts            validated server env (server-only)  ⏳ Stage 2
 │  │  ├─ ai/                      OpenAI client, persona prompt       ⏳ Stage 2
 │  │  ├─ realtime/                WebRTC session manager              ⏳ Stage 3
-│  │  ├─ supabase/                browser + server clients            ⏳ Stage 4
-│  │  ├─ memory/                  memory extraction + retrieval       ⏳ Stage 4
+│  │  ├─ supabase/                server client (cookies)             ✅ Stage 4
+│  │  ├─ auth/                    owner check for every API route     ✅ Stage 4
+│  │  ├─ memory/                  shared memory constants             ✅ Stage 4
 │  │  ├─ tools/                   registry, types, definitions/*      ⏳ Stage 5
 │  │  └─ security/                auth guard, rate limit, budgets     ⏳ Stage 2→6
 │  └─ types/
 └─ supabase/
-   └─ migrations/                 SQL schema + RLS policies           ⏳ Stage 4
+   └─ migrations/                 SQL schema + RLS policies           ✅ Stage 4
 ```
 
 ## 3. Subsystems
@@ -116,14 +119,26 @@ Jarvis/
 - Conversation returns to wake-word listening after 30 s of silence, with a
   15-minute hard cap per conversation.
 
-### 3.3 Memory (Stage 4)
-- Supabase Postgres tables: `profiles`, `conversations`, `messages`,
-  `memories`, `tasks`, `events`, `pending_actions`, `usage`.
-- **User-approved memory only**: the model may *propose* a memory
-  (`propose_memory` tool). It is stored as `status = 'pending'` and is only used
-  for context after the user approves it. Users can view and delete memories.
-- Relevant memories are retrieved and injected into the system context per
-  request (keyword first; pgvector embeddings as an optional upgrade).
+### 3.3 Accounts, memory and history (Stage 4 — built)
+- **Sign-in**: Supabase email + password through `/api/auth/login`. The session
+  lives in HTTP-only cookies set by the server (`@supabase/ssr`); the browser
+  never talks to Supabase directly. Sign-ups are disabled in Supabase and every
+  route also requires the signed-in email to equal `JARVIS_OWNER_EMAIL`
+  (fail-closed if unset). Login is rate limited (5/min per IP).
+- **Tables** (`supabase/migrations/`): `conversations`, `messages`,
+  `memories`, `tasks`. Every row has `user_id` defaulting to `auth.uid()`; RLS
+  allows only the owner's rows; messages are append-only (no UPDATE grant) and
+  can only be inserted into the user's own conversations. `anon` has no access.
+- **Memory is user-approved**: during voice, the model can call the
+  `propose_memory` tool → stored as `pending` → shown in the Memory panel →
+  used in future conversations only after you press **Keep**. Memories you type
+  yourself are kept immediately. Up to 50 kept memories are put into each new
+  voice session's instructions.
+- **Conversations**: each voice conversation is a row; transcripts of both
+  sides are saved as they arrive. The last few messages of a recent
+  conversation (within 48 h) are given to the next session for continuity.
+  The History tab lists, opens and deletes them.
+- **Tasks** are CRUD over `/api/tasks` with optimistic UI.
 
 ### 3.4 Tool system (Stage 5)
 Each tool is one file in `src/lib/tools/definitions/` exporting:
@@ -152,8 +167,7 @@ interface ToolDefinition<Input, Output> {
 - Secrets only in server env vars; `.env*` is git-ignored (only
   `.env.example` is committed). No Supabase service role key anywhere in the app.
 - Owner-only access: sign-ups disabled in Supabase + owner check in every route.
-  Until Supabase login exists (Stage 4), Stage 2–3 routes are protected by an
-  owner passphrase stored as a server env var.
+  Mutating routes also reject requests from other origins.
 - Supabase Auth with HTTP-only cookie sessions (`@supabase/ssr`).
 - Every API route checks the session; RLS policies use `auth.uid()`.
 - Rate limiting + daily budgets per user (tokens for chat, minutes for voice),
@@ -167,7 +181,7 @@ interface ToolDefinition<Input, Output> {
 | --- | --- | --- |
 | 1 | Project setup, dashboard UI, local tasks, mic-level test, health check | ✅ Built |
 | 2 | OpenAI text chat (streaming), persona, server env validation, basic rate limit | ⏳ |
-| 3 | Realtime voice over WebRTC, ephemeral keys, interruption, mute/stop, on-device "Hey Jarvis" wake word, owner passphrase lock | ✅ Built (needs live key to verify end to end) |
-| 4 | Supabase auth, schema + RLS, persistent conversations, approved memory | ⏳ |
+| 3 | Realtime voice over WebRTC, ephemeral keys, interruption, mute/stop, on-device "Hey Jarvis" wake word | ✅ Built (needs live key to verify end to end) |
+| 4 | Supabase auth (replaces the passphrase), schema + RLS, persistent conversations, approved memory, task sync | ✅ Built (RLS verified; sign-in needs your account to verify end to end) |
 | 5 | Tool registry, confirmations, tasks/calendar in DB, web search, files | ⏳ |
 | 6 | Tests, security review, headers, budgets, Vercel deployment | ⏳ |

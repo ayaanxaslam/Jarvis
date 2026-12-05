@@ -19,6 +19,7 @@ interface QuickActionsProps {
   canTalk: boolean;
   onTalk: () => void;
   onNewTask: () => void;
+  onMemories: () => void;
   onOpenSettings: () => void;
 }
 
@@ -35,6 +36,7 @@ export function QuickActions({
   canTalk,
   onTalk,
   onNewTask,
+  onMemories,
   onOpenSettings,
 }: QuickActionsProps) {
   const actions: Action[] = [
@@ -45,7 +47,7 @@ export function QuickActions({
     { label: "Web search", icon: Globe, requires: "webSearch" },
     { label: "Add event", icon: CalendarPlus, requires: "calendar" },
     { label: "Analyse file", icon: FileText, requires: "files" },
-    { label: "Memories", icon: Brain, requires: "memory" },
+    { label: "Memories", icon: Brain, onClick: onMemories, requires: "memory" },
   ];
 
   return (

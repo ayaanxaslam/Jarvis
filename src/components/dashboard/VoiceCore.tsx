@@ -4,21 +4,18 @@ import { useState } from "react";
 import { Hand, Mic, MicOff, MessageCircle, Moon, Power } from "lucide-react";
 import type { VoicePhase } from "@/hooks/useVoiceAssistant";
 import { IDLE_TIMEOUT_MS } from "@/hooks/useVoiceAssistant";
-import type { OwnerStatus } from "@/hooks/useOwnerSession";
 import { Visualizer, type VisualizerMode } from "./Visualizer";
-import { UnlockForm } from "./UnlockForm";
 import { STATE_LABEL, type AssistantState } from "./types";
 
 interface VoiceCoreProps {
   state: AssistantState;
   phase: VoicePhase;
   error: string | null;
+  notice: string | null;
   muted: boolean;
   assistantSpeaking: boolean;
   analyser: AnalyserNode | null;
   reducedMotion: boolean;
-  owner: OwnerStatus;
-  onUnlock: (password: string) => Promise<string | null>;
   onEnable: () => void;
   onDisable: () => void;
   onTalkNow: () => void;
@@ -31,7 +28,6 @@ export function VoiceCore(p: VoiceCoreProps) {
   const [localVoice, setLocalVoice] = useState(false);
   const micOn = p.phase === "sleeping" || p.phase === "connecting" || p.phase === "conversing";
   const mode: VisualizerMode = !micOn ? "idle" : p.muted ? "muted" : "listening";
-  const unlocked = p.owner === "unlocked";
 
   let hint: string;
   if (p.phase === "sleeping") {
@@ -84,10 +80,7 @@ export function VoiceCore(p: VoiceCoreProps) {
         </span>
       </div>
 
-      {!unlocked ? (
-        <UnlockForm status={p.owner} onUnlock={p.onUnlock} />
-      ) : (
-        <div className="flex flex-wrap items-center justify-center gap-2">
+      <div className="flex flex-wrap items-center justify-center gap-2">
           {!micOn ? (
             <button
               type="button"
@@ -139,8 +132,7 @@ export function VoiceCore(p: VoiceCoreProps) {
               </button>
             </>
           )}
-        </div>
-      )}
+      </div>
 
       <p
         className={`mt-3 max-w-sm text-center text-xs leading-relaxed ${
@@ -148,8 +140,13 @@ export function VoiceCore(p: VoiceCoreProps) {
         }`}
         role={p.error ? "alert" : undefined}
       >
-        {p.error ?? (unlocked ? hint : "Unlock with your passphrase to use voice.")}
+        {p.error ?? hint}
       </p>
+      {p.notice && !p.error && (
+        <p className="mt-2 max-w-sm text-center text-xs text-amber-300" role="status">
+          {p.notice}
+        </p>
+      )}
     </section>
   );
 }
