@@ -5,14 +5,27 @@ stages with Next.js, TypeScript, Tailwind CSS, OpenAI and Supabase.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design.
 
-## Current stage: 1 — Project setup and dashboard UI
+## Voice: "Hey Jarvis"
 
-What works now (no API keys needed):
+1. Set `OPENAI_API_KEY` and `JARVIS_PASSWORD` (12+ characters) in `.env.local`
+   and in Vercel.
+2. Open the app, unlock with your passphrase, press **Activate JARVIS** and
+   allow the microphone.
+3. Say "Hey Jarvis" — JARVIS replies "Hi, sir." and the conversation begins.
+   Interrupt by talking over it; **Mute**, **End chat** and **Stop** are on
+   the voice panel.
+
+Wake-word detection runs on your device; audio goes to OpenAI only after the
+wake word (or **Talk now**).
+
+## Stage 1 — Project setup and dashboard UI
+
+Also built:
 
 - Dashboard layout: visualiser, conversation panel, date/time, tasks, status,
   quick actions, settings — responsive down to phone width.
-- **Mic level test**: uses your microphone *locally* (Web Audio API) to drive
-  the visualiser, with working Mute and Stop. No audio leaves the browser.
+- **Voice visualiser** driven by your mic (and JARVIS's voice during a
+  conversation).
 - **Tasks**: add / complete / delete, saved in this browser's `localStorage`
   only (moves to Supabase in Stage 4–5).
 - **Settings**: clock format, reduced motion, preferred voice — saved locally.
@@ -30,7 +43,7 @@ web search and files (Stage 5).
 | All stages | Node.js 20.9+ (22 recommended), npm |
 | Stage 2+ | OpenAI API key with billing enabled — <https://platform.openai.com/api-keys> |
 | Stage 3 | Same key with Realtime API access; a browser with WebRTC + mic (Chrome, Edge, Safari) |
-| Stage 4+ | Supabase project (URL, anon key, service role key) — <https://supabase.com> |
+| Stage 4+ | Supabase project: `SUPABASE_URL` and `SUPABASE_ANON_KEY` (publishable key) — <https://supabase.com>. Sign-ups disabled; single owner account |
 | Stage 6 | Vercel account, ideally with the repo on GitHub |
 
 ## Run locally

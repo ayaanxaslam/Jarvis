@@ -5,9 +5,13 @@ import type { AssistantState } from "./types";
 import { STATE_LABEL } from "./types";
 
 const DOT: Record<AssistantState, string> = {
-  standby: "bg-cyan-400",
-  requesting: "bg-amber-400 animate-blink",
+  offline: "bg-slate-500",
+  starting: "bg-amber-400 animate-blink",
+  sleeping: "bg-cyan-400",
+  waking: "bg-amber-400 animate-blink",
   listening: "bg-emerald-400 animate-blink",
+  thinking: "bg-sky-400 animate-blink",
+  speaking: "bg-cyan-300 animate-blink",
   muted: "bg-slate-400",
   error: "bg-red-400",
 };

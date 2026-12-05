@@ -45,3 +45,6 @@ next-env.d.ts
 
 # local Claude Code settings
 .claude/settings.local.json
+
+# copied from node_modules by scripts/copy-ort-wasm.mjs
+/public/ort

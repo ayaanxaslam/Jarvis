@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 import { Activity } from "lucide-react";
 import { GlassPanel } from "@/components/ui/GlassPanel";
-import { CAPABILITIES, CURRENT_STAGE } from "@/lib/config/roadmap";
+import { CAPABILITIES } from "@/lib/config/roadmap";
+import type { OwnerStatus } from "@/hooks/useOwnerSession";
 import { STATE_LABEL, type AssistantState } from "./types";
 
 interface Health {
   ok: boolean;
-  stage: number;
-  config: { openai: boolean; supabase: boolean };
+  config: { openai: boolean; ownerLock: boolean; supabase: boolean };
 }
 
 type HealthState =
@@ -49,7 +49,13 @@ function Row({
   );
 }
 
-export function StatusPanel({ state }: { state: AssistantState }) {
+export function StatusPanel({
+  state,
+  owner,
+}: {
+  state: AssistantState;
+  owner: OwnerStatus;
+}) {
   const [health, setHealth] = useState<HealthState>({ kind: "loading" });
 
   useEffect(() => {
@@ -71,7 +77,8 @@ export function StatusPanel({ state }: { state: AssistantState }) {
       icon={Activity}
       action={
         <span className="font-mono text-[10px] uppercase tracking-wider text-cyan-300/70">
-          Stage {CURRENT_STAGE}
+          {Object.values(CAPABILITIES).filter((c) => c.available).length}/
+          {Object.values(CAPABILITIES).length} online
         </span>
       }
     >
@@ -96,6 +103,21 @@ export function StatusPanel({ state }: { state: AssistantState }) {
           label="OpenAI key"
           value={cfg ? (cfg.openai ? "Configured" : "Not set") : "—"}
           tone={cfg ? (cfg.openai ? "good" : "warn") : "muted"}
+        />
+        <Row
+          label="Owner lock"
+          value={
+            owner === "unlocked"
+              ? "Unlocked"
+              : owner === "locked"
+                ? "Locked"
+                : owner === "unconfigured"
+                  ? "Not set"
+                  : "—"
+          }
+          tone={
+            owner === "unlocked" ? "good" : owner === "locked" ? "muted" : owner === "unconfigured" ? "warn" : "muted"
+          }
         />
         <Row
           label="Supabase"

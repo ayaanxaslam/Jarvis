@@ -1,41 +1,49 @@
-import type { MicStatus } from "@/hooks/useMicrophone";
+import type { VoicePhase } from "@/hooks/useVoiceAssistant";
 
 export type AssistantState =
-  | "standby"
-  | "requesting"
+  | "offline"
+  | "starting"
+  | "sleeping"
+  | "waking"
   | "listening"
+  | "thinking"
+  | "speaking"
   | "muted"
   | "error";
 
-export function deriveAssistantState(
-  mic: MicStatus,
-  muted: boolean,
-): AssistantState {
-  switch (mic) {
-    case "live":
-      return muted ? "muted" : "listening";
-    case "requesting":
-      return "requesting";
-    case "denied":
-    case "unsupported":
+export function deriveAssistantState(v: {
+  phase: VoicePhase;
+  muted: boolean;
+  userSpeaking: boolean;
+  assistantSpeaking: boolean;
+}): AssistantState {
+  if (v.muted && (v.phase === "sleeping" || v.phase === "conversing")) return "muted";
+  switch (v.phase) {
+    case "off":
+      return "offline";
+    case "starting":
+      return "starting";
+    case "sleeping":
+      return "sleeping";
+    case "connecting":
+      return "waking";
+    case "conversing":
+      if (v.assistantSpeaking) return "speaking";
+      if (v.userSpeaking) return "listening";
+      return "thinking";
     case "error":
       return "error";
-    default:
-      return "standby";
   }
 }
 
 export const STATE_LABEL: Record<AssistantState, string> = {
-  standby: "Standby",
-  requesting: "Awaiting mic permission",
-  listening: "Mic test · live",
-  muted: "Mic test · muted",
-  error: "Microphone unavailable",
-};
-
-export const MIC_ERROR_TEXT: Partial<Record<MicStatus, string>> = {
-  denied:
-    "Microphone permission was denied. Allow it in your browser's site settings and try again.",
-  unsupported: "This browser does not support microphone capture.",
-  error: "Could not start the microphone. Check that an input device is connected.",
+  offline: "Standby · mic off",
+  starting: "Starting up…",
+  sleeping: "Say “Hey Jarvis”",
+  waking: "Waking up…",
+  listening: "Listening",
+  thinking: "In conversation",
+  speaking: "Speaking",
+  muted: "Muted",
+  error: "Needs attention",
 };

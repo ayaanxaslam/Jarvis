@@ -11,13 +11,14 @@ import {
   type Settings,
 } from "@/lib/stores/settings";
 import { tasksStore } from "@/lib/stores/tasks";
-import { StageBadge } from "@/components/ui/StageBadge";
 
 interface SettingsDialogProps {
   open: boolean;
   onClose: () => void;
   settings: Settings;
   onChange: (patch: Partial<Settings>) => void;
+  unlocked: boolean;
+  onLock: () => void;
 }
 
 function Segmented<T extends string>({
@@ -82,6 +83,8 @@ export function SettingsDialog({
   onClose,
   settings,
   onChange,
+  unlocked,
+  onLock,
 }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -156,12 +159,8 @@ export function SettingsDialog({
         </SettingRow>
 
         <SettingRow
-          title={
-            <span className="flex items-center gap-2">
-              JARVIS voice <StageBadge stage={3} />
-            </span>
-          }
-          hint="Saved now; used when voice conversations are built."
+          title="JARVIS voice"
+          hint="Used from the next conversation."
         >
           <select
             value={settings.voice}
@@ -176,6 +175,24 @@ export function SettingsDialog({
             ))}
           </select>
         </SettingRow>
+
+        {unlocked && (
+          <SettingRow
+            title="Lock JARVIS"
+            hint="Signs this browser out. Voice needs the passphrase again."
+          >
+            <button
+              type="button"
+              onClick={() => {
+                onLock();
+                onClose();
+              }}
+              className="btn"
+            >
+              Lock now
+            </button>
+          </SettingRow>
+        )}
 
         <SettingRow
           title="Local data"

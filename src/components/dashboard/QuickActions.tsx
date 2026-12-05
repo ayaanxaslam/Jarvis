@@ -7,7 +7,7 @@ import {
   FileText,
   Globe,
   ListPlus,
-  Mic,
+  MessageCircle,
   Settings,
   Sparkles,
   Zap,
@@ -16,9 +16,9 @@ import { GlassPanel } from "@/components/ui/GlassPanel";
 import { CAPABILITIES, type CapabilityId } from "@/lib/config/roadmap";
 
 interface QuickActionsProps {
-  micLive: boolean;
+  canTalk: boolean;
+  onTalk: () => void;
   onNewTask: () => void;
-  onMicTest: () => void;
   onOpenSettings: () => void;
 }
 
@@ -28,23 +28,18 @@ interface Action {
   onClick?: () => void;
   /** If set, the action is disabled until this capability is available. */
   requires?: CapabilityId;
-  active?: boolean;
+  disabled?: boolean;
 }
 
 export function QuickActions({
-  micLive,
+  canTalk,
+  onTalk,
   onNewTask,
-  onMicTest,
   onOpenSettings,
 }: QuickActionsProps) {
   const actions: Action[] = [
+    { label: "Talk to JARVIS", icon: MessageCircle, onClick: onTalk, disabled: !canTalk },
     { label: "New task", icon: ListPlus, onClick: onNewTask },
-    {
-      label: micLive ? "Stop mic test" : "Mic test",
-      icon: Mic,
-      onClick: onMicTest,
-      active: micLive,
-    },
     { label: "Settings", icon: Settings, onClick: onOpenSettings },
     { label: "Summarise", icon: Sparkles, requires: "summarise" },
     { label: "Web search", icon: Globe, requires: "webSearch" },
@@ -58,7 +53,7 @@ export function QuickActions({
       <div className="grid grid-cols-2 gap-2">
         {actions.map((a) => {
           const cap = a.requires ? CAPABILITIES[a.requires] : null;
-          const disabled = cap ? !cap.available : !a.onClick;
+          const disabled = cap ? !cap.available : !a.onClick || !!a.disabled;
           const Icon = a.icon;
           return (
             <button
@@ -66,15 +61,12 @@ export function QuickActions({
               type="button"
               onClick={a.onClick}
               disabled={disabled}
-              aria-pressed={a.active}
               title={
                 cap && !cap.available
                   ? `${cap.label} is planned for Stage ${cap.stage} and not implemented yet`
                   : undefined
               }
-              className={`btn h-auto flex-col items-start gap-1.5 px-3 py-2.5 text-left ${
-                a.active ? "border-emerald-400/50 bg-emerald-400/10" : ""
-              }`}
+              className="btn h-auto flex-col items-start gap-1.5 px-3 py-2.5 text-left"
             >
               <Icon className="h-4 w-4 text-cyan-300" aria-hidden />
               <span className="text-xs leading-tight">{a.label}</span>

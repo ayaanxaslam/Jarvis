@@ -1,27 +1,16 @@
 "use client";
 
 import { createLocalStore, useLocalStore } from "./local-store";
+import { REALTIME_VOICES, type RealtimeVoice } from "@/lib/realtime/voices";
 
-export const REALTIME_VOICES = [
-  "alloy",
-  "ash",
-  "ballad",
-  "cedar",
-  "coral",
-  "echo",
-  "marin",
-  "sage",
-  "shimmer",
-  "verse",
-] as const;
-export type RealtimeVoice = (typeof REALTIME_VOICES)[number];
+export { REALTIME_VOICES, type RealtimeVoice };
 
 export type MotionPreference = "system" | "reduced" | "full";
 
 export interface Settings {
   clock24h: boolean;
   motion: MotionPreference;
-  /** Saved now, applied when voice conversations ship in Stage 3. */
+  /** Applied at the start of each voice conversation. */
   voice: RealtimeVoice;
 }
 

@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { CURRENT_STAGE } from "@/lib/config/roadmap";
+import { isOwnerLockConfigured } from "@/lib/auth/owner";
 
 /**
  * Readiness check used by the dashboard's status panel.
@@ -14,12 +14,11 @@ export async function GET() {
   return Response.json(
     {
       ok: true,
-      stage: CURRENT_STAGE,
       config: {
         openai: has("OPENAI_API_KEY"),
+        ownerLock: isOwnerLockConfigured(),
         supabase:
-          has("NEXT_PUBLIC_SUPABASE_URL") &&
-          has("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
+          has("SUPABASE_URL") && has("SUPABASE_ANON_KEY"),
       },
     },
     { headers: { "Cache-Control": "no-store" } },

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useMicrophone } from "@/hooks/useMicrophone";
+import { useOwnerSession } from "@/hooks/useOwnerSession";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useVoiceAssistant } from "@/hooks/useVoiceAssistant";
 import { useSettings } from "@/lib/stores/settings";
 import { ConversationPanel } from "./ConversationPanel";
 import { Header } from "./Header";
@@ -18,9 +19,10 @@ export function Dashboard() {
   const [settings, updateSettings] = useSettings();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const reducedMotion = useReducedMotion(settings.motion);
-  const mic = useMicrophone();
-  const state = deriveAssistantState(mic.status, mic.muted);
-  const micLive = mic.status === "live";
+  const owner = useOwnerSession();
+  const unlocked = owner.status === "unlocked";
+  const voice = useVoiceAssistant({ voice: settings.voice, canConverse: unlocked });
+  const state = deriveAssistantState(voice);
 
   const focusNewTask = () => {
     const input = document.getElementById(TASK_INPUT_ID);
@@ -29,6 +31,11 @@ export function Dashboard() {
       block: "center",
     });
     input?.focus({ preventScroll: true });
+  };
+
+  const lock = async () => {
+    voice.disable();
+    await owner.lock();
   };
 
   return (
@@ -43,18 +50,25 @@ export function Dashboard() {
         <div className="min-w-0 [grid-area:voice]">
           <VoiceCore
             state={state}
-            micStatus={mic.status}
-            muted={mic.muted}
-            analyser={mic.analyser}
+            phase={voice.phase}
+            error={voice.error}
+            muted={voice.muted}
+            assistantSpeaking={voice.assistantSpeaking}
+            analyser={voice.analyser}
             reducedMotion={reducedMotion}
-            onStart={mic.start}
-            onStop={mic.stop}
-            onToggleMute={mic.toggleMute}
+            owner={owner.status}
+            onUnlock={owner.unlock}
+            onEnable={() => void voice.enable()}
+            onDisable={voice.disable}
+            onTalkNow={() => void voice.talkNow()}
+            onEndConversation={voice.endConversation}
+            onInterrupt={voice.interrupt}
+            onToggleMute={voice.toggleMute}
           />
         </div>
 
         <div className="flex min-h-[28rem] min-w-0 flex-col [grid-area:chat]">
-          <ConversationPanel />
+          <ConversationPanel messages={voice.messages} onClear={voice.clearMessages} />
         </div>
 
         <div className="min-w-0 [grid-area:tasks]">
@@ -64,12 +78,12 @@ export function Dashboard() {
         <div className="flex min-w-0 flex-col gap-4 [grid-area:side]">
           <TodayPanel clock24h={settings.clock24h} />
           <QuickActions
-            micLive={micLive}
+            canTalk={unlocked && voice.phase !== "connecting" && voice.phase !== "conversing"}
+            onTalk={() => void voice.talkNow()}
             onNewTask={focusNewTask}
-            onMicTest={micLive ? mic.stop : mic.start}
             onOpenSettings={() => setSettingsOpen(true)}
           />
-          <StatusPanel state={state} />
+          <StatusPanel state={state} owner={owner.status} />
         </div>
       </main>
 
@@ -78,6 +92,8 @@ export function Dashboard() {
         onClose={() => setSettingsOpen(false)}
         settings={settings}
         onChange={updateSettings}
+        unlocked={unlocked}
+        onLock={lock}
       />
     </div>
   );

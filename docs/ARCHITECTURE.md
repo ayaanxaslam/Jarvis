@@ -22,19 +22,28 @@ is implemented yet.
 
 Key principles
 
-1. **The browser never holds a long-lived secret.** `OPENAI_API_KEY` and
-   `SUPABASE_SERVICE_ROLE_KEY` are only read in server code (files import
-   `server-only`, so a client import fails the build). Voice uses a short-lived
-   ephemeral key minted per session by the server.
-2. **The model proposes, the server disposes.** The model can only *request* a
+1. **The browser never holds a long-lived secret.** `OPENAI_API_KEY` is only
+   read in server code (files import `server-only`, so a client import fails
+   the build). Voice uses a short-lived ephemeral key minted per session by the
+   server. `SUPABASE_URL` and `SUPABASE_ANON_KEY` are not secret; the server
+   hands them to the browser at runtime (no `NEXT_PUBLIC_` prefix is used).
+   The Supabase **service role key is not used at all**: it bypasses RLS and a
+   single-user app never needs that. Anything needing elevated rights (usage
+   counters, scheduled reminders) runs inside Supabase as security-definer SQL
+   functions, `pg_cron` jobs or Edge Functions.
+2. **Single user.** JARVIS has exactly one account (the owner). Supabase
+   sign-ups are disabled, and every API route also checks that the session
+   belongs to the owner, so the public URL cannot spend OpenAI credit or read
+   data.
+3. **The model proposes, the server disposes.** The model can only *request* a
    tool from a fixed registry. The server validates arguments against a schema,
    checks the user's identity and limits, and — for risky tools — parks the call
    as a *pending action* until the user clicks Approve in the UI.
-3. **No arbitrary code execution.** There is no shell/eval tool and none will be
+4. **No arbitrary code execution.** There is no shell/eval tool and none will be
    added. Tools are plain TypeScript functions with typed, validated inputs.
-4. **Data is per-user and protected by Row Level Security** in Supabase, so even
+5. **Data is per-user and protected by Row Level Security** in Supabase, so even
    a bug in an API route cannot read another user's rows with the anon key.
-5. **Costs are bounded** by per-user rate limits and daily token/minute budgets
+6. **Costs are bounded** by per-user rate limits and daily token/minute budgets
    enforced on the server before any OpenAI call.
 
 ## 2. Folder structure
@@ -96,6 +105,17 @@ Jarvis/
 - The Stage 1 visualiser already accepts a live `AnalyserNode`, so Stage 3
   will feed it both the mic and the remote (JARVIS) audio stream.
 
+### 3.2.1 Wake word ("Hey Jarvis")
+- Runs **entirely on-device**: an AudioWorklet (`public/worklets/pcm-capture.js`)
+  downsamples the mic to 16 kHz and the openWakeWord models
+  (`public/wakeword/`, CC BY-NC-SA 4.0) run in ONNX Runtime Web (CPU/wasm).
+- Pipeline port lives in `src/lib/wakeword/detector.ts`; a detection needs
+  3 consecutive 80 ms frames >= 0.5 (rejects near-misses like "Hey Travis").
+- Only after the wake word is heard does the app request an ephemeral key and
+  open the OpenAI session; JARVIS's first words are always "Hi, sir."
+- Conversation returns to wake-word listening after 30 s of silence, with a
+  15-minute hard cap per conversation.
+
 ### 3.3 Memory (Stage 4)
 - Supabase Postgres tables: `profiles`, `conversations`, `messages`,
   `memories`, `tasks`, `events`, `pending_actions`, `usage`.
@@ -130,7 +150,10 @@ interface ToolDefinition<Input, Output> {
 
 ### 3.5 Security (built in from Stage 2, audited in Stage 6)
 - Secrets only in server env vars; `.env*` is git-ignored (only
-  `.env.example` is committed).
+  `.env.example` is committed). No Supabase service role key anywhere in the app.
+- Owner-only access: sign-ups disabled in Supabase + owner check in every route.
+  Until Supabase login exists (Stage 4), Stage 2–3 routes are protected by an
+  owner passphrase stored as a server env var.
 - Supabase Auth with HTTP-only cookie sessions (`@supabase/ssr`).
 - Every API route checks the session; RLS policies use `auth.uid()`.
 - Rate limiting + daily budgets per user (tokens for chat, minutes for voice),
@@ -144,7 +167,7 @@ interface ToolDefinition<Input, Output> {
 | --- | --- | --- |
 | 1 | Project setup, dashboard UI, local tasks, mic-level test, health check | ✅ Built |
 | 2 | OpenAI text chat (streaming), persona, server env validation, basic rate limit | ⏳ |
-| 3 | Realtime voice over WebRTC, ephemeral keys, interruption, mute/stop | ⏳ |
+| 3 | Realtime voice over WebRTC, ephemeral keys, interruption, mute/stop, on-device "Hey Jarvis" wake word, owner passphrase lock | ✅ Built (needs live key to verify end to end) |
 | 4 | Supabase auth, schema + RLS, persistent conversations, approved memory | ⏳ |
 | 5 | Tool registry, confirmations, tasks/calendar in DB, web search, files | ⏳ |
 | 6 | Tests, security review, headers, budgets, Vercel deployment | ⏳ |
